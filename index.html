@@ -816,7 +816,7 @@ svg { width: 100%; max-height: 260px; }
       <button class="install" id="installBtn">Instalar aplicativo</button>
     </div>
   </div>
-</header>
+</header><style>.tech-audit-seal{margin:12px auto;max-width:1140px;padding:12px 16px;border:1px solid #36d4a0;border-radius:12px;background:#102b2c;color:#eff7ff;display:flex;align-items:center;gap:12px;box-sizing:border-box}.tech-audit-seal svg{width:36px;height:36px;color:#36d4a0;flex:none}.tech-audit-seal strong,.tech-audit-seal a{color:#8df2ce}.tech-audit-seal small{display:block;color:#d1e5df}</style><aside class="tech-audit-seal" aria-label="Situação da auditoria técnica"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M24 3 42 10v13c0 12-10 19-18 22C16 42 6 35 6 23V10Z"/><path d="m15 24 6 6 13-14"/></svg><div><strong>SENAI HUB TECH TOOLS · CÁLCULOS TESTADOS</strong><small>BAT-AUD-2026-12-09-01 · Energia, autonomia, corrente média e série/paralelo · Homologação integral pendente.</small><small>Modelo educacional simplificado. <a href="https://www.victronenergy.com/media/pg/The_Wiring_Unlimited_book/en/battery-bank-wiring.html" target="_blank" rel="noopener noreferrer">Referência técnica: arranjos de baterias</a>.</small></div></aside>
 
 <main class="layout">
 <section>
@@ -996,7 +996,7 @@ svg { width: 100%; max-height: 260px; }
       <div class="result green"><div class="r-title">Energia útil</div><div class="r-value" id="rEnergiaUtil">0 Wh</div><div class="small">Energia aproveitável.</div></div>
       <div class="result red"><div class="r-title">Autonomia estimada</div><div class="r-value" id="rAutonomia">0 h</div><div class="small">Tempo aproximado.</div></div>
       <div class="result"><div class="r-title">Baterias</div><div class="r-value" id="rBaterias">0 un.</div><div class="small" id="rSerieParalelo">Série/paralelo.</div></div>
-      <div class="result orange"><div class="r-title">Corrente média</div><div class="r-value" id="rCorrente">0 A</div><div class="small">Cabos e proteção.</div></div>
+      <div class="result orange"><div class="r-title">Corrente média</div><div class="r-value" id="rCorrente">0 A</div><div class="small">Estimativa média CC; não usar para dimensionar cabos ou proteção.</div></div>
     </div>
 
     <div id="alertaTecnico"></div>
@@ -1021,12 +1021,12 @@ svg { width: 100%; max-height: 260px; }
       <div class="formula"><strong>Energia útil:</strong><br>E<sub>útil</sub> = V × Ah × DoD × η</div>
       <div class="formula"><strong>Série:</strong><br>N = V<sub>banco</sub> ÷ V<sub>bateria</sub></div>
       <div class="formula"><strong>Paralelo:</strong><br>N = Ah<sub>necessário</sub> ÷ Ah<sub>bateria</sub></div>
-      <div class="formula"><strong>Corrente média:</strong><br>I = P ÷ V</div>
+      <div class="formula"><strong>Corrente média:</strong><br>I = P<sub>média,carga</sub> ÷ (V × η)</div>
       <div class="formula"><strong>Taxa C:</strong><br>C = I ÷ Ah</div>
     </section>
 
     <section id="curva" class="content">
-      <h2>Curva de descarga</h2>
+      <h2>Curva de descarga (ilustrativa)</h2><p>Traçado esquemático, não é curva de fabricante; a marca de 80% é apenas referência gráfica fixa.</p>
       <div class="curve">
         <svg viewBox="0 0 640 300">
           <line x1="60" y1="245" x2="600" y2="245" stroke="#94A3B8" stroke-width="2"/>
@@ -1069,7 +1069,7 @@ const dicas = {
   wh: ['Wh - Watt-hora', 'Unidade de energia. Fórmula: Wh = W × horas.'],
   autonomia: ['Dias de autonomia', 'Tempo que o banco deve alimentar as cargas sem depender da geração solar ou da rede.'],
   dod: ['DoD - Profundidade de Descarga', 'Indica quanto da bateria pode ser descarregado. Exemplo: 100 Ah com DoD de 80% permite usar 80 Ah.'],
-  eficiencia: ['Eficiência', 'Representa perdas do inversor, cabos, controlador, conexões e temperatura.'],
+  eficiencia: ['Eficiência', 'Eficiência de entrega do banco à carga, considerando perdas na descarga; não usar eficiência de ciclo completo. Temperatura e envelhecimento exigem fatores de capacidade específicos do fabricante.'],
   ah: ['Ah - Ampère-hora', 'Capacidade elétrica da bateria.']
 };
 
@@ -1138,11 +1138,11 @@ function fecharModal(event) {
 }
 
 function n(id) {
-  return Number(document.getElementById(id).value) || 0;
+  const raw=document.getElementById(id).value.trim(); return raw===''?NaN:Number(raw);
 }
 
 function fmt(valor, unidade) {
-  if (!isFinite(valor)) valor = 0;
+  if (!Number.isFinite(valor)) return '—';
   return valor.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + ' ' + unidade;
 }
 
@@ -1151,18 +1151,15 @@ function atualizarCargas() {
 
   document.querySelectorAll('#tabelaCargas tbody tr').forEach(tr => {
     const inputs = tr.querySelectorAll('input');
-    const potencia = Number(inputs[1].value) || 0;
-    const qtd = Number(inputs[2].value) || 0;
-    const horas = Math.min(Number(inputs[3].value) || 0, 24);
-
-    inputs[3].value = horas;
+    const [potencia,qtd,horas]=[inputs[1],inputs[2],inputs[3]].map(e=>e.value.trim()===''?NaN:Number(e.value));
+    if(![potencia,qtd,horas].every(Number.isFinite)||potencia<0||qtd<0||!Number.isSafeInteger(qtd)||horas<0||horas>24){tr.querySelector('.wh').textContent='Inválido';total=NaN;return;}
 
     const wh = potencia * qtd * horas;
     tr.querySelector('.wh').textContent = wh.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
     total += wh;
   });
 
-  document.getElementById('consumo').value = total.toFixed(0);
+  document.getElementById('consumo').value = Number.isFinite(total)?String(total):'';
   calcular();
 }
 
@@ -1192,38 +1189,35 @@ function aba(id, btn) {
   btn.classList.add('active');
 }
 
+function dimensionarBanco({consumo,dias,tensao,dodP,efP,cap,vBat,ahBat,fpP,temp}){
+ const values=[consumo,dias,tensao,dodP,efP,cap,vBat,ahBat,fpP,temp];
+ if(!values.every(Number.isFinite)||consumo<=0||dias<=0||tensao<=0||dodP<1||dodP>100||efP<1||efP>100||cap<0||vBat<=0||ahBat<=0||fpP<0||fpP>100)return {error:'Informe consumo, autonomia, tensões e capacidade de cada bateria positivos; DoD e eficiência de 1 a 100%; reserva de 0 a 100%; capacidade instalada não negativa e temperatura válida.'};
+ const dod=dodP/100,ef=efP/100,fp=fpP/100;
+ const ratio=tensao/vBat,serie=Math.round(ratio);
+ if(!Number.isSafeInteger(serie)||serie<1||Math.abs(serie-ratio)>1e-9*Math.max(1,ratio))return {error:'Tensão nominal incompatível: a tensão do banco deve ser múltiplo inteiro da tensão unitária. Não arredonde a série para cima; confirme a faixa CC do inversor e os limites do fabricante.'};
+ const ahMin=consumo*dias/(tensao*dod*ef),ahFinal=ahMin*(1+fp);
+ const eNom=tensao*cap,eUtil=eNom*dod*ef,autDias=eUtil/consumo,autH=autDias*24;
+ const paralelo=Math.ceil(ahFinal/ahBat),total=serie*paralelo,capProjetada=paralelo*ahBat;
+ const pMed=consumo/24,corr=pMed/(tensao*ef),taxa=cap>0?corr/cap:null,whBat=vBat*ahBat;
+ const autProjetadaH=tensao*capProjetada*dod*ef/consumo*24;
+ if(![ahMin,ahFinal,eNom,eUtil,autDias,autH,pMed,corr,whBat,capProjetada,autProjetadaH].every(Number.isFinite)||!Number.isSafeInteger(total)||total<=0||ahFinal<=0||(taxa!==null&&!Number.isFinite(taxa)))return {error:'Valores fora da faixa numérica suportada.'};
+ return {dod,ef,fp,ahMin,ahFinal,eNom,eUtil,autDias,autH,serie,paralelo,total,pMed,corr,taxa,whBat,capProjetada,autProjetadaH};
+}
 function calcular() {
   const modo = document.getElementById('modo').value;
   const tipo = document.getElementById('tipoBateria').value;
   const tech = tecnologias[tipo];
 
-  const consumo = n('consumo');
-  const dias = n('dias');
-  const tensao = n('tensao');
-  const dodP = n('dod');
-  const dod = dodP / 100;
-  const efP = n('eficiencia');
-  const ef = efP / 100;
-  const cap = n('capacidade');
-  const vBat = n('tensaoBat');
-  const ahBat = n('ahBat');
-  const fp = n('fpSeg') / 100;
-  const temp = n('temp');
-
-  const ahMin = tensao * dod * ef > 0 ? consumo * dias / (tensao * dod * ef) : 0;
-  const ahFinal = ahMin * (1 + fp);
-  const eNom = tensao * cap;
-  const eUtil = eNom * dod * ef;
-  const autDias = consumo > 0 ? eUtil / consumo : 0;
-  const autH = autDias * 24;
-  const serie = vBat > 0 ? Math.ceil(tensao / vBat) : 0;
-  const paralelo = ahBat > 0 ? Math.ceil(ahFinal / ahBat) : 0;
-  const total = serie * paralelo;
-  const pMed = consumo / 24;
-  const corr = tensao > 0 ? pMed / tensao : 0;
-  const taxa = cap > 0 ? corr / cap : 0;
-  const whBat = vBat * ahBat;
-
+  const consumo=n('consumo'),dias=n('dias'),tensao=n('tensao'),dodP=n('dod'),efP=n('eficiencia'),cap=n('capacidade'),vBat=n('tensaoBat'),ahBat=n('ahBat'),fpP=n('fpSeg'),temp=n('temp');
+  const resultado=dimensionarBanco({consumo,dias,tensao,dodP,efP,cap,vBat,ahBat,fpP,temp});
+  if(resultado.error){
+   ['rConsumo','rBancoAh','rEnergiaUtil','rAutonomia','rBaterias','rCorrente','rSerieParalelo','passoCalculo','curvaTexto'].forEach(id=>document.getElementById(id).textContent='—');
+   document.getElementById('interpretacao').textContent=resultado.error;
+   document.getElementById('alertaTecnico').textContent='Cálculo bloqueado: confira as entradas.';
+   return;
+  }
+  const {dod,ef,fp,ahMin,ahFinal,eNom,eUtil,autDias,autH,serie,paralelo,total,pMed,corr,taxa,whBat,capProjetada,autProjetadaH}=resultado;
+  const taxaTexto=taxa===null?'não calculada (sem banco instalado)':taxa.toFixed(3)+' C';
   document.getElementById('modoTexto').textContent = modo === 'offgrid' ? 'Modo: Off-grid' : 'Modo: Híbrido';
   document.getElementById('rConsumo').textContent = fmt(consumo, 'Wh/dia');
   document.getElementById('rBancoAh').textContent = fmt(ahFinal, 'Ah');
@@ -1231,7 +1225,7 @@ function calcular() {
   document.getElementById('rAutonomia').textContent = fmt(autH, 'h');
   document.getElementById('rBaterias').textContent = total + ' un.';
   document.getElementById('rCorrente').textContent = fmt(corr, 'A');
-  document.getElementById('rSerieParalelo').textContent = `${serie} em série × ${paralelo} em paralelo. Cada bateria: ${fmt(whBat, 'Wh')}.`;
+  document.getElementById('rSerieParalelo').textContent = `${serie} em série × ${paralelo} em paralelo. Banco proposto: ${fmt(capProjetada,'Ah')}; autonomia teórica proposta: ${fmt(autProjetadaH,'h')}. Cada bateria: ${fmt(whBat, 'Wh')}. Verificar limites do fabricante/BMS.`;
 
   const atende = autH >= dias * 24;
 
@@ -1239,7 +1233,7 @@ function calcular() {
     <b>Interpretação:</b><br>
     ${modo === 'offgrid' ? 'No off-grid, o banco precisa sustentar as cargas sem rede elétrica.' : 'No híbrido, o banco deve priorizar as cargas essenciais.'}<br><br>
     <b>${tech.nome}:</b> ${tech.desc}<br><br>
-    Banco recomendado: <b>${fmt(ahFinal, 'Ah')}</b>. Resultado: <b>${atende ? 'atende ou supera a autonomia desejada.' : 'não atende completamente a autonomia desejada.'}</b>
+    Banco recomendado: <b>${fmt(ahFinal, 'Ah')}</b>. Banco instalado: <b>${atende ? 'atende ou supera a autonomia desejada.' : 'não atende completamente a autonomia desejada.'}</b>
   `;
 
   document.getElementById('passoCalculo').innerHTML = `
@@ -1250,18 +1244,18 @@ function calcular() {
     <div class="box"><b>5. Energia de cada bateria:</b><br>${vBat} V × ${ahBat} Ah = <b>${fmt(whBat, 'Wh')}</b></div>
     <div class="box"><b>6. Série/paralelo:</b><br>Série = ${tensao} ÷ ${vBat} = <b>${serie}</b><br>Paralelo = ${fmt(ahFinal, 'Ah')} ÷ ${ahBat} = <b>${paralelo}</b><br>Total = <b>${total} bateria(s)</b></div>
     <div class="box"><b>7. Autonomia:</b><br>Energia útil = ${fmt(eNom, 'Wh')} × ${dod.toFixed(2)} × ${ef.toFixed(2)} = <b>${fmt(eUtil, 'Wh')}</b><br>Autonomia = <b>${fmt(autH, 'h')}</b></div>
-    <div class="box"><b>8. Corrente média e Taxa C:</b><br>I = ${fmt(pMed, 'W')} ÷ ${tensao} V = <b>${fmt(corr, 'A')}</b><br>Taxa C = ${fmt(corr, 'A')} ÷ ${cap} Ah = <b>${taxa.toFixed(3)} C</b></div>
+    <div class="box"><b>8. Corrente média e Taxa C:</b><br>I = ${fmt(pMed, 'W')} ÷ (${tensao} V × ${ef.toFixed(2)}) = <b>${fmt(corr, 'A')}</b><br>Taxa C = ${fmt(corr, 'A')} ÷ ${cap} Ah = <b>${taxaTexto}</b></div>
   `;
 
   document.getElementById('curvaTexto').innerHTML = `
     <b>Curva selecionada:</b><br>
     ${tech.nome}: ${tech.desc}<br><br>
     DoD usado: <b>${dodP.toFixed(0)}%</b><br>
-    Taxa C média: <b>${taxa.toFixed(3)} C</b><br>
+    Taxa C média: <b>${taxaTexto}</b><br>
     Temperatura: <b>${temp.toFixed(0)} °C</b>
   `;
 
-  let alertas = [];
+  let alertas = ['Modelo energético simplificado; não considera curvas reais de descarga, envelhecimento, Peukert, limites BMS, picos de corrente ou capacidade dependente da temperatura. Confirme dados e arranjos autorizados pelo fabricante antes de projetar.'];
   if (tipo === 'chumbo' && dodP > 50) alertas.push('DoD acima de 50% para chumbo-ácido pode reduzir bastante a vida útil.');
   if (tipo === 'agm' && dodP > 50) alertas.push('AGM normalmente trabalha melhor com DoD moderado.');
   if (tipo === 'gel' && dodP > 60) alertas.push('Gel exige cuidado com descarga profunda e corrente de carga.');
